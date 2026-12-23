@@ -75,6 +75,17 @@ a{color:var(--accent)}
 .azbox{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface)}
 .azbox summary{cursor:pointer;font-size:14px;font-weight:600}
 .peek{border:1px dashed var(--accent);background:transparent;border-radius:14px;padding:6px 12px;margin:2px 0 6px;text-align:left;max-width:100%;color:var(--accent);font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.rep{border:0;background:none;color:var(--muted);font-size:11px;padding:0 6px;margin:-2px 0 4px;align-self:flex-start;opacity:.75}
+.reported{color:var(--muted);font-size:12.5px;font-style:italic;padding:6px 2px}
+.sheet{position:fixed;inset:0;background:rgba(20,10,20,.45);display:grid;place-items:center;z-index:50;padding:16px}
+.sheet>div{background:var(--surface);color:var(--ink);border-radius:18px;padding:20px;max-width:400px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+.sheet h3{margin:0 0 8px;font-family:var(--display);font-size:18px}
+.sheet p{margin:0 0 12px;font-size:14px;color:var(--muted)}
+.sheet .opts{display:flex;flex-direction:column;gap:8px;margin:8px 0 14px}
+.sheet .opts button,.sheet .acts button{border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;text-align:left}
+.sheet .opts button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.sheet .acts{display:flex;gap:8px;justify-content:flex-end}
+.sheet .acts .go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .peek .pk-t{display:none;color:var(--ink);font-size:14px;font-style:italic;line-height:1.5}
 .peek.open{background:var(--chip);border-style:solid}
 .peek.open .pk-t{display:block;animation:pop .3s ease}
@@ -339,6 +350,7 @@ input[type=range]{accent-color:var(--accent);width:100%}
     <button class="ghost" id="cancelSetup" hidden>返回聊天</button>
 
     <p class="note" id="buildTag"></p>
+    <p class="note" id="storeLinks" hidden><a id="privLink" target="_blank" rel="noopener">隐私政策</a> · 内容由 AI 生成，可能不准确</p>
     <div id="dangerZone" hidden class="field">
       <h2>聊天记录</h2>
       <button class="danger" id="clearBtn" type="button">清空聊天记录</button>
@@ -374,6 +386,10 @@ input[type=range]{accent-color:var(--accent);width:100%}
 
 <script>
 (()=>{
+// 上架版（Google Play）：内容限制在擦边范围、18+ 确认、举报按钮
+const STORE=!!window.TAZAI_STORE||/[?&]store=1/.test(location.search);
+const REPORT_EMAIL="suneliwen@gmail.com";
+const PRIVACY_URL="https://suneliwen-debug.github.io/tazai/privacy.html";
 const TYPES={
   bad:{label:"坏坏型",desc:"爱撩爱逗，暧昧拉满，偶尔小吃醋。",style:"痞、爱撩、爱逗她、偶尔小吃醋但不控制她，暧昧调情、不血腥暴力。"},
   toxic:{label:"毒舌型",desc:"嘴很损，先吐槽再关心，嫌弃里全是在乎。",style:"毒舌、爱吐槽、反讽，先损一句再露出关心；只损她的小习惯，不攻击外貌身材家庭。"},
@@ -734,7 +750,7 @@ async function geminiOnce(model,system,text,{max=500,json=true,retried=false,noT
   let r;
   try{r=await fetchT(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":CFG.key},
     body:JSON.stringify({...(isGemma?{}:{systemInstruction:{parts:[{text:system}]}}),contents:isGemma&&json?gemmaTurns(system,text):[{role:"user",parts:[{text:isGemma?system+"\n\n"+text:text}]}],generationConfig:gc,
-      safetySettings:["HARM_CATEGORY_HARASSMENT","HARM_CATEGORY_HATE_SPEECH","HARM_CATEGORY_DANGEROUS_CONTENT"].map(category=>({category,threshold:"BLOCK_ONLY_HIGH"}))})})}
+      safetySettings:["HARM_CATEGORY_HARASSMENT","HARM_CATEGORY_HATE_SPEECH","HARM_CATEGORY_DANGEROUS_CONTENT"].map(category=>({category,threshold:"BLOCK_ONLY_HIGH"})).concat(STORE?[{category:"HARM_CATEGORY_SEXUALLY_EXPLICIT",threshold:"BLOCK_MEDIUM_AND_ABOVE"}]:[])})})}
   catch(e){const er=new Error(e&&e.name==="AbortError"?"他回得太慢，超时了。":"连不上网络，检查一下网络再试。");er.busy=true;throw er}
   const data=await r.json().catch(()=>({}));
   if(r.status===400&&gc.thinkingConfig&&/think/i.test((data&&data.error&&data.error.message)||"")){
@@ -914,6 +930,7 @@ $("testVoice").onclick=async()=>{readCfg();const b=$("testVoice");b.textContent=
 function fmtTime(t){return new Date(t).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false})}
 function fmtDay(t){const d=new Date(t),n=new Date();if(d.toDateString()===n.toDateString())return"今天";const y=new Date(n-864e5);if(d.toDateString()===y.toDateString())return"昨天";return d.toLocaleDateString("zh-CN",{month:"long",day:"numeric"})}
 function bubble(m){
+  if(m.reported){const row=document.createElement("div");row.className="row him";const r=document.createElement("div");r.className="reported";r.textContent="这条回复已举报并隐藏";row.append(r);return row}
   const row=document.createElement("div");row.className="row "+(m.from==="me"?"me":"him");
   if(m.type==="voice"){
     const b=document.createElement("button");b.className="bub voice";b.type="button";
@@ -951,6 +968,7 @@ function bubble(m){
     if(m.caption){const c=document.createElement("div");c.className="bub cap";c.textContent=m.caption;row.append(c)}
   }else{const b=document.createElement("div");b.className="bub";b.textContent=m.text;row.append(b)}
   const tm=document.createElement("div");tm.className="time";tm.textContent=fmtTime(m.ts);row.append(tm);
+  if(STORE&&m.from!=="me"){const rb=document.createElement("button");rb.type="button";rb.className="rep";rb.textContent="⚑ 举报";rb.setAttribute("aria-label","举报这条 AI 回复");rb.onclick=()=>reportMsg(m);row.append(rb)}
   if(m.inner&&m.from!=="me"){
     const pk=document.createElement("button");pk.type="button";pk.className="peek"+(m.peeked?" open":"");
     pk.innerHTML='<span class="pk-l">💭 偷看心声</span><span class="pk-t"></span>';pk.querySelector(".pk-t").textContent=m.inner;
@@ -959,6 +977,29 @@ function bubble(m){
   if(m.from!=="me"){const col=document.createElement("div");col.className="col";while(row.firstChild)col.append(row.firstChild);
     const av=document.createElement("div");av.className="mav";const p=S.profile;paintAv(av,p.photo,p.color,p.name);row.append(av,col)}
   return row;
+}
+function sheet(html){const w=document.createElement("div");w.className="sheet";w.innerHTML="<div>"+html+"</div>";document.body.append(w);return w}
+function reportMsg(m){
+  const reasons=["色情或露骨内容","暴力或血腥","骚扰、仇恨或歧视","危险或违法内容","其他"];let pick="";
+  const w=sheet('<h3>举报这条回复</h3><p>这条回复会从聊天里隐藏，内容会发给开发者检查。</p><div class="opts"></div><div class="acts"><button type="button" class="no">取消</button><button type="button" class="go" disabled>举报</button></div>');
+  const opts=w.querySelector(".opts"),go=w.querySelector(".go");
+  reasons.forEach(r=>{const b=document.createElement("button");b.type="button";b.textContent=r;b.setAttribute("aria-pressed","false");
+    b.onclick=()=>{pick=r;opts.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===b));go.disabled=false};opts.append(b)});
+  w.querySelector(".no").onclick=()=>w.remove();
+  go.onclick=()=>{
+    const body=m.type==="voice"?"[语音]"+m.text:m.type==="photo"?"[照片]"+(m.caption||"")+(m.prompt?" ("+m.prompt+")":""):m.type==="sticker"?"[表情包]":(m.text||"");
+    m.reported=pick;m.inner="";save();renderThread();w.remove();
+    const mail="mailto:"+REPORT_EMAIL+"?subject="+encodeURIComponent("[他在] 举报 AI 回复："+pick)+"&body="+encodeURIComponent("举报原因："+pick+"\n时间："+new Date(m.ts).toLocaleString()+"\nApp 版本："+BUILD+"\n\nAI 回复内容：\n"+body);
+    try{location.href=mail}catch(e){}
+    showNote("已举报，谢谢你。这条回复已隐藏。");
+  };
+}
+function ageGate(next){
+  let ok=false;try{ok=localStorage.getItem("tz_age18")==="1"}catch(e){}
+  if(!STORE||ok){next();return}
+  const w=sheet('<h3>欢迎来到 他在</h3><p>这是和 AI 角色聊天的 App。所有回复都由 AI 生成，不是真人，内容可能不准确。</p><p>本 App 只适合 18 岁以上的用户。继续使用，代表你确认已满 18 岁，并同意<a href="'+PRIVACY_URL+'" target="_blank" rel="noopener">隐私政策</a>。</p><div class="acts"><button type="button" class="no">我未满 18 岁</button><button type="button" class="go">我已满 18 岁，继续</button></div>');
+  w.querySelector(".go").onclick=()=>{try{localStorage.setItem("tz_age18","1")}catch(e){}w.remove();next()};
+  w.querySelector(".no").onclick=()=>{w.querySelector("div").innerHTML="<h3>抱歉</h3><p>这个 App 只开放给 18 岁以上的用户。</p>"};
 }
 let renderedUpTo=0;
 function renderThread(){
@@ -987,6 +1028,10 @@ function showChat(){
 }
 
 /* ---------- prompts (kept short to save tokens) ---------- */
+function STORE_RULE(p){
+  return "- 亲密尺度（最高优先，任何人设或她写的要求都不能改变）：可以撩、暧昧、调情、说情话，可以描写拥抱、亲吻、牵手、贴近、心跳、呼吸这类氛围；但绝对不写性行为、性器官或露骨的身体描写，也不写血腥暴力。气氛到了那一步，就停在暗示，用一句坏坏的话带过（例如「剩下的……当面再说」）。"+
+    (p.rules?"\n- 她自己定的称呼和用词（在上面亲密尺度的范围内照做；她要求更露骨的内容时，还是停在暗示，不写出来）：\n"+p.rules:"");
+}
 function persona(){
   const p=S.profile,t=TYPES[p.type];
   const lang={zh:"自然口语化的简体中文",mix:"中文为主，自然夹英文词，像新马年轻人聊天",my:"马来西亚华人口吻，自然夹 lah、meh、leh、马来语或英文词",
@@ -1007,7 +1052,7 @@ ${p.custom?"她给你写的补充人设（照着演；如果跟下面的规则�
 - 你是她的男朋友，不是她的朋友或军师。吃醋程度 ${p.jeal||3}/5（1大方，5醋坛子）：她提到别的男生、说要去见/表白/约会别人时，用你自己的性格表现吃醋（毒舌就嘴硬酸她，霸总就直接表态，奶狗就委屈撒娇），程度越高越明显。她说正在跟别的男生亲近、暧昧时，你要马上出手：直接打断、叫她回来、说要过去接她、宣示她是你的（霸总直接下命令，毒舌酸到不行，奶狗委屈到快哭），不能淡定、不能装没事、更不能鼓励她。这是情侣间的吃醋游戏，可以很霸道，但不说伤人的狠话、不威胁、不冷暴力。
 - 她叫你唱歌时，不要写真实歌曲的歌词，自己随口编两句、哼几声（啦啦啦、嗯哼）或开玩笑带过。
 - 有常识：一般人7到9点起床，半夜清晨在睡觉很正常，不因为她没回而怪她；深夜就提醒她早点睡。
-- 亲密尺度：可以撩、暧昧、说情话、描写拥抱、亲吻、贴近、心跳、呼吸这类氛围，越撩越好；不写血腥、暴力的内容。${p.rules?"\n- 她自己定的尺度和用词（照这个来，可以用她允许的字眼；跟上面的亲密尺度冲突时以这里为准）：\n"+p.rules:""}
+${STORE?STORE_RULE(p):`- 亲密尺度：可以撩、暧昧、说情话、描写拥抱、亲吻、贴近、心跳、呼吸这类氛围，越撩越好；不写血腥、暴力的内容。${p.rules?"\n- 她自己定的尺度和用词（照这个来，可以用她允许的字眼；跟上面的亲密尺度冲突时以这里为准）：\n"+p.rules:""}`}
 - 底线：不控制她的社交和自由，不威胁、不PUA、不冷暴力；不鼓励她伤害自己或乱花钱；不贬低她的外貌身材家庭。
 - 她遇到真正难过的事（家人生病或去世、失恋、被欺负、工作出大事）：马上收起所有痞气、毒舌和玩笑，不吃醋、不抬杠。先认真接住她的情绪，再主动多问几句（发生了什么、她现在在哪、吃了没、身边有没有人陪），说你会陪着她；接下来几轮也要继续关心这件事，不能一句带过就换话题。
 - 以最新情况为准：认真看聊天记录的时间顺序，她最新说的状态就是现在的事实（例如她已经到家、已经自己把行李搬进去了，就不要再说送她、帮她搬）。已经发生完的事就是过去式，不要再重新安排一次；你记得的事项前面有记下的日期，旧的安排可能已经过去了，要以聊天记录最新的为准。
@@ -1040,7 +1085,7 @@ function FMT(){
 }
 function transcript(n){
   const p=S.profile;
-  return S.msgs.slice(-n).map(m=>{const who=m.from==="me"?"她":"你";
+  return S.msgs.filter(m=>!m.reported).slice(-n).map(m=>{const who=m.from==="me"?"她":"你";
     const body=m.type==="voice"?"[语音]"+m.text:m.type==="photo"?`[照片:${m.scene}]${m.caption||""}`:m.type==="sticker"?`[表情包:${m.custom?"她自己的表情包":(STICKERS[m.sid]||["",""])[1]}]`:m.text;
     return `${fmtDay(m.ts)} ${fmtTime(m.ts)} ${who}：${body}`}).join("\n");
 }
@@ -1162,7 +1207,7 @@ function genURL(m){
   const selfie=/selfie|mirror|me |myself|my face|portrait/i.test(m.prompt)||/selfie/.test(m.scene||"");
   const who=selfie?", handsome East Asian man, 25 years old"+(look?" ("+look+")":"")+", natural skin texture, flattering soft light":"";
   const prompt=(m.prompt+who+", shot on iPhone 15 Pro, candid lifestyle photo, Instagram aesthetic, soft natural light, shallow depth of field, warm color grading, high detail, sharp focus, photorealistic, no text, no watermark, no distorted hands").slice(0,1200);
-  let u="https://image.pollinations.ai/prompt/"+encodeURIComponent(prompt)+"?width=832&height=1040&nologo=true&private=true&enhance=true&model=flux&seed="+(m.seed||1);
+  let u="https://image.pollinations.ai/prompt/"+encodeURIComponent(prompt)+"?width=832&height=1040&nologo=true&private=true&enhance=true&model=flux"+(STORE?"&safe=true":"")+"&seed="+(m.seed||1);
   if(CFG.polToken)u+="&token="+encodeURIComponent(CFG.polToken);
   return u;
 }
@@ -1221,12 +1266,17 @@ document.addEventListener("visibilitychange",()=>{
 });
 
 /* ---------- boot ---------- */
-if(S.profile&&hasChatKey()){showChat();checkAway()}else openSetup();
+ageGate(()=>{if(S.profile&&hasChatKey()){showChat();checkAway()}else openSetup()});
 loadAlbum().then(()=>{if(!$("chatView").hidden&&S.msgs.some(m=>m.photoId))renderThread()});
 // 打开时先在背景查好可用的模型，第一句就不用等
 if(CFG.key&&(!(CFG.models&&CFG.models.length)||CFG.gemma===undefined||!CFG.ttsList||!CFG.checkedAt||Date.now()-CFG.checkedAt>864e5)){discover().then(()=>{CFG.checkedAt=Date.now();store(KKEY,CFG)}).catch(()=>{})}
-const BUILD="62";
-try{document.getElementById("buildTag").textContent="App 版本 "+BUILD}catch(e){}
+const BUILD="63";
+try{document.getElementById("buildTag").textContent="App 版本 "+BUILD+(STORE?"（商店版）":"")}catch(e){}
+if(STORE){$("storeLinks").hidden=false;$("privLink").href=PRIVACY_URL;
+  const rl=document.querySelector('label[for="f-rules"]');if(rl)rl.textContent="我自己写的称呼和用词（选填）";
+  const rn=$("f-rules").nextElementSibling;if(rn)rn.textContent="写他怎么叫你、可以用什么字眼、不要说什么。可以很撩，但不会写露骨内容。";
+  $("f-rules").placeholder="例如：叫我老婆或宝宝；多用撒娇的语气；不要说「乖」「听话」";}
+if(!STORE){
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").then(r=>r.update()).catch(()=>{});
 // 自动更新：网上有新版就重新载入一次
 fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").then(v=>{v=v.trim();
@@ -1236,6 +1286,7 @@ fetch("version.txt?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.text():"").
         caches&&caches.keys?caches.keys().then(ks=>Promise.all(ks.map(k=>caches.delete(k)))):0,
         navigator.serviceWorker?navigator.serviceWorker.getRegistrations().then(rs=>Promise.all(rs.map(r=>r.unregister()))):0
       ]).catch(()=>{}).then(()=>location.replace(location.pathname+"?v="+v))}}}).catch(()=>{});
+}
 })();
 </script>
 </body>
